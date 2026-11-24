@@ -58,6 +58,13 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
 )
 
+# App runs behind the 32 KB UART bootloader: vector table at 0x08008000.
+# Set on the stm32cubemx interface so system_stm32f4xx.c (STM32_Drivers) sees it too.
+target_compile_definitions(stm32cubemx INTERFACE
+    USER_VECT_TAB_ADDRESS
+    VECT_TAB_OFFSET=0x00008000U
+)
+
 # Remove wrong libob.a library dependency when using cpp files
 list(REMOVE_ITEM CMAKE_C_IMPLICIT_LINK_LIBRARIES ob)
 
