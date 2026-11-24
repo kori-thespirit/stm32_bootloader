@@ -1,0 +1,13 @@
+.cache
+Drivers
+build
+Core/*
+!Core/Src
+Core/Src/stm32*
+Core/Src/sys*
+build
+# bootloader sources outside the CubeMX-generated set
+!Core/Inc
+Core/Inc/*
+!Core/Inc/bootloader.h
+!Core/Tools
