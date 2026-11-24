@@ -38,6 +38,7 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 void uart_interrupt_echo(UART_HandleTypeDef *puart)
 {
     HAL_StatusTypeDef ret = HAL_OK;
+    g_p_uart = puart;
     polling_print("Starting interrupt echo example");
     ret = HAL_UART_Receive_IT(g_p_uart, int_rx_buf, 1);
     assert(HAL_OK == ret);
