@@ -32,23 +32,31 @@ STM32_Programmer_CLI -c port=SWD freq=4000 -w <project-path>/build/<project-name
 - Có thể chỉnh sửa file linker `.ld`
 
 # Thao tác git
-Tạo một nhánh mới:
-1. Thực hiện checkout từ nhánh `dev`: `git checkout dev`
-2. Tạo nhánh mới bằng lệnh `git checkout -b <mcu>-<action>-<target>`
+
+- Tạo nhánh mới theo mẫu: `git checkout -b <mcu>-<action>-<target>`
     - mcu: `f103c8`, `f446ret`, `f401ceu`
     - action: `feat`, `test`, `fix`, `build`, `ci`, `refactor`. Các action khác cần hỏi người dùng
     - target: Mục tiêu cần thực hiện trong nhánh này, nếu ghép từ thì phân cách bằng `_`, ví dụ `uart_bootloader`
 
-Ví dụ:
-```bash
-git checkout dev
-# Ex1
-git checkout -b f446ret-feat-bootloader
-# Ex2
-git checkout -b f103c8-test-dfu
-# Ex2
-git checkout -b f401ceu-feat-uart_bootloader
-```
+    Thực hiện checkout từ nhánh `dev`: `git checkout dev`
+
+    Ví dụ:
+    ```bash
+    git checkout dev
+    # Ex1
+    git checkout -b f446ret-feat-bootloader
+    # Ex2
+    git checkout -b f103c8-test-dfu
+    # Ex2
+    git checkout -b f401ceu-feat-uart_bootloader
+    ```
+
+- Mỗi khi checkout sang nhánh đã tồn tại, thực hiện đồng bộ `CLAUDE.md` bằng lệnh:
+    ```
+    git checkout dev ~/claude_workspace/stm32_bootloader/CLAUDE.md
+    ```
+- Kiểm tra `git status` và `git branch` trước khi thêm nội dung chỉnh sửa vào git cache bằng lệnh `git add` hoặc dùng `git commit`
+- Khi gặp conflict hoặc không thể checkout sang nhánh mới cần hỏi người dùng
 
 Thực hiện commit:
 
