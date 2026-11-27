@@ -1,0 +1,14 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2dca624..2febdb3 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -70,3 +70,9 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
+ 
+ # The OPTIONAL ensures the build doesn’t break if the file is missing.
+ include(project_customize_config.cmake OPTIONAL)
++
++# Unit tests (off by default): cmake ... -DUT_ENABLED=ON -DUT_<NAME>=ON
++option(UT_ENABLED "Build on-target unit tests in test/unit_test" OFF)
++if(UT_ENABLED)
++    add_subdirectory(test/unit_test)
++endif()
