@@ -19,6 +19,38 @@ import time
 import serial
 
 START, DONE, ACK, NAK = 0x7F, 0xD0, 0x79, 0x1F
+
+
+def _make_table():
+    table = []
+    for i in range(256):
+        c = i << 24
+        for _ in range(8):
+            c = ((c << 1) ^ 0x04C11DB7) if c & 0x80000000 else (c << 1)
+        table.append(c & 0xFFFFFFFF)
+    return table
+
+
+_TABLE = _make_table()
+
+
+def crc32_hw(data):
+    """STM32 hardware CRC32: poly 0x04C11DB7, init 0xFFFFFFFF, no reflection, no final XOR.
+
+    The unit eats 32-bit words, and the MCU (little-endian) loads each word from
+    memory with its first byte as the least significant one. The bitwise-MSB-first
+    CRC therefore sees the bytes of every word in reverse order.
+    """
+    assert len(data) % 4 == 0
+    crc = 0xFFFFFFFF
+    for i in range(0, len(data), 4):
+        for b in reversed(data[i:i + 4]):
+            crc = ((crc << 8) & 0xFFFFFFFF) ^ _TABLE[(crc >> 24) ^ b]
+    return crc
+
+
+def with_crc(data):
+    return data + struct.pack("<I", crc32_hw(data))
 CHUNK_SIZE = 256
 APP_MAX_SIZE = 480 * 1024
 MAX_RETRY = 5
@@ -67,7 +99,7 @@ def main():
             sys.exit("no answer from bootloader")
         print("bootloader connected")
 
-        ser.write(struct.pack("<I", size))
+        ser.write(with_crc(struct.pack("<I", size)))
         reply = wait_reply(ser, 20)  # sector erase can take a few seconds
         if reply != ACK:
             sys.exit(f"erase failed (reply {reply!r})")
@@ -77,22 +109,23 @@ def main():
         for n in range(chunks):
             chunk = data[n * CHUNK_SIZE:(n + 1) * CHUNK_SIZE]
             for attempt in range(MAX_RETRY):
-                ser.write(chunk)
+                ser.write(with_crc(chunk))
                 reply = wait_reply(ser, 6)
                 if reply == ACK:
                     break
                 if reply != NAK:
                     # No reply: we cannot tell whether the chunk was written, so stop
                     sys.exit(f"chunk {n}: no reply, aborting")
-                print(f"chunk {n}: NAK, resending ({attempt + 1}/{MAX_RETRY})")
+                print(f"\nchunk {n}: NAK, resending ({attempt + 1}/{MAX_RETRY})")
             else:
                 sys.exit(f"chunk {n}: too many NAKs, aborting")
             print(f"\r{n + 1}/{chunks}", end="", flush=True)
         print(f"\nsent in {time.monotonic() - t0:.1f} s")
 
-        ser.write(bytes([DONE]))
-        if wait_reply(ser, 2) != ACK:
-            sys.exit("no ACK for DONE")
+        ser.write(bytes([DONE]) + struct.pack("<I", crc32_hw(data)))
+        reply = wait_reply(ser, 2)
+        if reply != ACK:
+            sys.exit(f"image CRC check failed (reply {reply!r}), application not started")
         print("done, application started")
 
 

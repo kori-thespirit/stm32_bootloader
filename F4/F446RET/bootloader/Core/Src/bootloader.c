@@ -14,18 +14,47 @@ typedef enum {
     BL_ERR_SIZE,
     BL_ERR_FLASH,
     BL_ERR_PROTOCOL,
+    BL_ERR_CRC,
 } bl_status_t;
 
-/* Start address of flash sectors 0..7 on STM32F446xE (512 KB, single bank) */
+/* Start address of flash sectors 0..7 on STM32F446xE (512 KB, single bank) 
+ * See RM0390, section 3.3 "Embedded flash memory", Table 4, page 67
+ * Link: https://www.st.com/resource/en/reference_manual/dm00135183.pdf
+ * */
 static const uint32_t s_sector_start[] = {
-    0x08000000U, 0x08004000U, 0x08008000U, 0x0800C000U,
-    0x08010000U, 0x08020000U, 0x08040000U, 0x08060000U,
+    0x08000000U, // Sector 0, 16Kb
+    0x08004000U, // Sector 1, 16Kb
+    0x08008000U, // Sector 2, 16Kb
+    0x0800C000U, // Sector 3, 16Kb
+    0x08010000U, // Sector 4, 64Kb
+    0x08020000U, // Sector 5, 128Kb
+    0x08040000U, // Sector 6, 128Kb
+    0x08060000U, // Sector 7, 128Kb
 };
 #define BL_SECTOR_COUNT     (sizeof(s_sector_start) / sizeof(s_sector_start[0]))
-#define BL_APP_FIRST_SECTOR FLASH_SECTOR_2
+#define BL_APP_FIRST_SECTOR FLASH_SECTOR_2 // Application flash sector
 
 static UART_HandleTypeDef *s_uart;
-static uint8_t s_chunk[BL_CHUNK_SIZE] __attribute__((aligned(4)));
+static CRC_HandleTypeDef *s_crc;
+/* One frame = chunk data followed by its CRC32 */
+static uint8_t s_chunk[BL_CHUNK_SIZE + BL_CRC_SIZE] __attribute__((aligned(4)));
+
+/* ----------------------------------------------------------------- CRC --- */
+
+static uint32_t read_u32_le(const uint8_t *p)
+{
+    return (uint32_t)p[0] |
+        ((uint32_t)p[1] << 8) |
+        ((uint32_t)p[2] << 16) |
+        ((uint32_t)p[3] << 24);
+}
+
+/* Hardware CRC32 over len bytes (len multiple of 4, buf 4-byte aligned).
+ * HAL_CRC_Calculate resets the unit to 0xFFFFFFFF first. */
+static uint32_t crc32_hw(const void *buf, uint32_t len)
+{
+    return HAL_CRC_Calculate(s_crc, (uint32_t *)buf, len / 4U);
+}
 
 /* ---------------------------------------------------------------- UART --- */
 
@@ -40,7 +69,7 @@ static HAL_StatusTypeDef uart_recv(uint8_t *buf, uint16_t len, uint32_t timeout_
     return HAL_UART_Receive(s_uart, buf, len, timeout_ms);
 }
 
-/* Throw away everything until the line has been quiet for idle_ms */
+/* Remove the corrupted data until the UART port has not been received data for idle_ms */
 static void uart_drain(uint32_t idle_ms)
 {
     uint8_t dummy;
@@ -50,7 +79,8 @@ static void uart_drain(uint32_t idle_ms)
 
 /* --------------------------------------------------------------- Flash --- */
 
-static uint32_t addr_to_sector(uint32_t addr)
+/* To check which sector that the specified address belong */
+static uint32_t get_sector_from_addr(uint32_t addr)
 {
     uint32_t sector = 0;
     for (uint32_t i = 0; i < BL_SECTOR_COUNT; i++) {
@@ -65,7 +95,7 @@ static bool flash_erase_app(uint32_t size)
 {
     FLASH_EraseInitTypeDef erase = {0};
     uint32_t sector_error = 0;
-    uint32_t last_sector = addr_to_sector(BL_APP_ADDRESS + size - 1U);
+    uint32_t last_sector = get_sector_from_addr(BL_APP_ADDRESS + size - 1U);
 
     erase.TypeErase = FLASH_TYPEERASE_SECTORS;
     erase.Sector = BL_APP_FIRST_SECTOR;
@@ -96,7 +126,7 @@ static bool flash_write_chunk(uint32_t addr, const uint8_t *data, uint32_t len)
     }
     HAL_FLASH_Lock();
 
-    /* Read back: there is no CRC on the link, but this catches flash faults */
+    /* Read back: catches flash programming faults */
     return ok && (memcmp((const void *)addr, data, len) == 0);
 }
 
@@ -104,12 +134,15 @@ static bool flash_write_chunk(uint32_t addr, const uint8_t *data, uint32_t len)
 
 static bl_status_t receive_image(void)
 {
-    uint8_t size_buf[4];
-    if (uart_recv(size_buf, sizeof(size_buf), BL_CMD_TIMEOUT_MS) != HAL_OK) {
+    uint8_t header[4 + BL_CRC_SIZE] __attribute__((aligned(4)));
+    if (uart_recv(header, sizeof(header), BL_CMD_TIMEOUT_MS) != HAL_OK) {
         return BL_ERR_TIMEOUT;
     }
-    uint32_t size = (uint32_t)size_buf[0] | ((uint32_t)size_buf[1] << 8) |
-                    ((uint32_t)size_buf[2] << 16) | ((uint32_t)size_buf[3] << 24);
+    if (crc32_hw(header, 4U) != read_u32_le(&header[4])) {
+        uart_send(BL_NAK);
+        return BL_ERR_CRC;
+    }
+    uint32_t size = read_u32_le(header);
 
     if (size == 0U || size > BL_APP_MAX_SIZE) {
         uart_send(BL_NAK);
@@ -128,8 +161,10 @@ static bl_status_t receive_image(void)
     for (uint32_t n = 0; n < chunks; n++) {
         uint32_t retry = 0;
         for (;;) {
-            if (uart_recv(s_chunk, BL_CHUNK_SIZE, BL_CMD_TIMEOUT_MS) == HAL_OK) {
-                if (flash_write_chunk(addr, s_chunk, BL_CHUNK_SIZE)) {
+            if (uart_recv(s_chunk, sizeof(s_chunk), BL_CMD_TIMEOUT_MS) == HAL_OK) {
+                /* Write only a chunk that arrived intact */
+                if (crc32_hw(s_chunk, BL_CHUNK_SIZE) == read_u32_le(&s_chunk[BL_CHUNK_SIZE]) &&
+                    flash_write_chunk(addr, s_chunk, BL_CHUNK_SIZE)) {
                     uart_send(BL_ACK);
                     break;
                 }
@@ -145,10 +180,15 @@ static bl_status_t receive_image(void)
         HAL_GPIO_TogglePin(USR_LED_GPIO_Port, USR_LED_Pin);
     }
 
-    uint8_t done = 0;
-    if (uart_recv(&done, 1, BL_CMD_TIMEOUT_MS) != HAL_OK || done != BL_DONE) {
+    uint8_t done[1 + BL_CRC_SIZE];
+    if (uart_recv(done, sizeof(done), BL_CMD_TIMEOUT_MS) != HAL_OK || done[0] != BL_DONE) {
         uart_send(BL_NAK);
         return BL_ERR_PROTOCOL;
+    }
+    /* End-to-end check: CRC of what is really in flash vs CRC of the host image */
+    if (crc32_hw((const void *)BL_APP_ADDRESS, chunks * BL_CHUNK_SIZE) != read_u32_le(&done[1])) {
+        uart_send(BL_NAK);
+        return BL_ERR_CRC;
     }
     uart_send(BL_ACK);
     return BL_OK;
@@ -173,6 +213,7 @@ static void jump_to_app(void)
 
     /* Put the chip back close to reset state so the app's HAL_Init starts clean */
     HAL_UART_DeInit(s_uart);
+    HAL_CRC_DeInit(s_crc);
     HAL_GPIO_DeInit(USR_LED_GPIO_Port, USR_LED_Pin);
     HAL_RCC_DeInit();
     HAL_DeInit();
@@ -200,9 +241,10 @@ static void jump_to_app(void)
 
 /* -------------------------------------------------------------- Public --- */
 
-void bootloader_run(UART_HandleTypeDef *huart)
+void bootloader_run(UART_HandleTypeDef *huart, CRC_HandleTypeDef *hcrc)
 {
     s_uart = huart;
+    s_crc = hcrc;
     bool stay = !app_is_valid();
     uint32_t start = HAL_GetTick();
 
