@@ -16,6 +16,7 @@
 #define UT_COMMON_H_
 
 #include "main.h"
+#include "logger.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -24,8 +25,9 @@ extern CRC_HandleTypeDef hcrc;
 
 void ut_board_init(void);
 
+/* Text output: logger_puts(), started on ut_write() by ut_board_init() */
+
 /* Raw UART helpers (blocking) */
-void ut_print(const char *str);
 void ut_print_u32(uint32_t value);  /* 0x%08lX */
 void ut_print_dec(uint32_t value);
 void ut_write(const void *buf, uint16_t len);

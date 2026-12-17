@@ -132,7 +132,7 @@ int main(void)
 {
     ut_board_init();
     s_crc = &hcrc; /* bootloader.c keeps its CRC handle in a static */
-    ut_print("\r\nUT_READY ut_crc\r\n");
+    logger_puts("\r\nUT_READY ut_crc\r\n");
 
     while (1) {
         switch (ut_read_byte()) {

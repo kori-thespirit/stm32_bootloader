@@ -4,7 +4,6 @@
  * Board init and result printing shared by all unit tests.
  */
 #include "ut_common.h"
-#include <string.h>
 
 UART_HandleTypeDef huart2;
 CRC_HandleTypeDef hcrc;
@@ -69,6 +68,7 @@ void ut_board_init(void)
     if (HAL_UART_Init(&huart2) != HAL_OK) {
         Error_Handler();
     }
+    logger_start(ut_write);
 
     hcrc.Instance = CRC;
     if (HAL_CRC_Init(&hcrc) != HAL_OK) {
@@ -90,20 +90,35 @@ void ut_write(const void *buf, uint16_t len)
     (void)HAL_UART_Transmit(&huart2, (uint8_t *)buf, len, 1000);
 }
 
-void ut_print(const char *str)
-{
-    ut_write(str, (uint16_t)strlen(str));
-}
-
+/* 
+ * Convert a 32-bit unsigned integer to a hexadecimal string and print it.
+ * Example: 
+ * Input: value is 3000
+ * Output: "0x00000BB8"
+ */
 void ut_print_u32(uint32_t value)
 {
+#define MAX_LEN_HEX_DIGITS 8 // sizeof(uint32_t), 0xFFFF FFFF has 8 hex digits
+#define NIBBLE_BITS 4
     static const char hex[] = "0123456789ABCDEF";
     char buf[11] = "0x";
-    for (int i = 0; i < 8; i++) {
-        buf[2 + i] = hex[(value >> (28 - 4 * i)) & 0xFU];
+    /* Fetching each nibble (4 bits) of the 32-bit value and converting it to its hexadecimal representation.
+    Example
+    Input value: 305419896
+    Output string: 0x12345678
+    buf[0] = '0'
+    buf[1] = 'x'
+    buf[2 + 0] = hex[(value >> 28) & 0xF] // highest nibble, from bit 28 to 31, i.e., '1'
+    buf[2 + 1] = hex[(value >> 24) & 0xF] // next nibble, from bit 24 to 27, i.e., '2'
+    ...
+    buf[2 + 7] = hex[(value >> 0) & 0xF] // lowest nibble, from bit 0 to 3, i.e., '8' */
+    for (int i = 0; i < MAX_LEN_HEX_DIGITS; i++) {
+        buf[2 + i] = hex[(value >> (28 - NIBBLE_BITS * i)) & 0xFU];
     }
+    // Null-terminate the string to ensure it is a valid C string.
     buf[10] = '\0';
-    ut_print(buf);
+    logger_puts(buf);
+#undef MAX_LEN_HEX_DIGITS
 }
 
 void ut_print_dec(uint32_t value)
@@ -115,7 +130,7 @@ void ut_print_dec(uint32_t value)
         buf[--i] = (char)('0' + value % 10U);
         value /= 10U;
     } while (value != 0U && i > 0);
-    ut_print(&buf[i]);
+    logger_puts(&buf[i]);
 }
 
 uint8_t ut_read_byte(void)
@@ -131,7 +146,10 @@ uint8_t ut_read_byte(void)
 void ut_put_u32_le(uint32_t value)
 {
     uint8_t buf[4] = {
-        (uint8_t)value, (uint8_t)(value >> 8), (uint8_t)(value >> 16), (uint8_t)(value >> 24),
+        (uint8_t)value,         // Lowest address get LSB byte, i.e 0x78 from 0x12345678
+        (uint8_t)(value >> 8),  // 0x56
+        (uint8_t)(value >> 16), // 0x34
+        (uint8_t)(value >> 24), // Highest address get MSB byte, i.e 0x12
     };
     ut_write(buf, sizeof(buf));
 }
@@ -153,13 +171,13 @@ void ut_case_start(const char *name)
 void ut_case_fail(int line, const char *expr)
 {
     s_case_failed = true;
-    ut_print("FAIL ");
-    ut_print(s_case_name);
-    ut_print(" line ");
+    logger_puts("FAIL ");
+    logger_puts(s_case_name);
+    logger_puts(" line ");
     ut_print_dec((uint32_t)line);
-    ut_print(": ");
-    ut_print(expr);
-    ut_print("\r\n");
+    logger_puts(": ");
+    logger_puts(expr);
+    logger_puts("\r\n");
 }
 
 void ut_case_end(void)
@@ -168,17 +186,17 @@ void ut_case_end(void)
         s_fail++;
     } else {
         s_pass++;
-        ut_print("PASS ");
-        ut_print(s_case_name);
-        ut_print("\r\n");
+        logger_puts("PASS ");
+        logger_puts(s_case_name);
+        logger_puts("\r\n");
     }
 }
 
 void ut_end(void)
 {
-    ut_print("UT_END pass=");
+    logger_puts("UT_END pass=");
     ut_print_dec(s_pass);
-    ut_print(" fail=");
+    logger_puts(" fail=");
     ut_print_dec(s_fail);
-    ut_print("\r\n");
+    logger_puts("\r\n");
 }

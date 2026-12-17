@@ -111,7 +111,7 @@ int main(void)
 {
     ut_board_init();
     s_uart = &huart2; /* bootloader.c keeps its UART handle in a static */
-    ut_print("\r\nUT_READY ut_uart\r\n");
+    logger_puts("\r\nUT_READY ut_uart\r\n");
 
     while (1) {
         switch (ut_read_byte()) {

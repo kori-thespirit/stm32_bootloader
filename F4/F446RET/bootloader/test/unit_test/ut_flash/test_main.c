@@ -172,7 +172,7 @@ static void run_all(void)
 int main(void)
 {
     ut_board_init();
-    ut_print("\r\nUT_READY ut_flash\r\n");
+    logger_puts("\r\nUT_READY ut_flash\r\n");
 
     while (1) {
         if (ut_read_byte() == 'T') {

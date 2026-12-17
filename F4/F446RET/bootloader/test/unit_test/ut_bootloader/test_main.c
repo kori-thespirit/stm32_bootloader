@@ -111,7 +111,7 @@ int main(void)
     ut_board_init();
     s_uart = &huart2; /* bootloader.c keeps its handles in statics */
     s_crc = &hcrc;
-    ut_print("\r\nUT_READY ut_bootloader\r\n");
+    logger_puts("\r\nUT_READY ut_bootloader\r\n");
 
     while (1) {
         switch (ut_read_byte()) {

@@ -34,6 +34,11 @@ set(UT_BOARD_SRC
     ${UT_DIR}/common/ut_common.c
 )
 
+# Text output of every unit test (PASS/FAIL/UT_END lines)
+if(NOT TARGET logger)
+    add_subdirectory(common/logger)
+endif()
+
 # ut_add_target(<name> <sources...>): one firmware image per unit test
 function(ut_add_target name)
     add_executable(${name} ${ARGN} ${UT_BOARD_SRC})
@@ -41,7 +46,7 @@ function(ut_add_target name)
         ${UT_DIR}/common
         ${UT_PROJ_DIR}/Core/Src   # unit under test is included as bootloader.c
     )
-    target_link_libraries(${name} stm32cubemx STM32_Drivers ${TOOLCHAIN_LINK_LIBRARIES})
+    target_link_libraries(${name} logger stm32cubemx STM32_Drivers ${TOOLCHAIN_LINK_LIBRARIES})
     target_link_options(${name} PRIVATE -Wl,-Map=${name}.map)
     add_custom_command(TARGET ${name} POST_BUILD
         COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${name}> ${name}.bin)
