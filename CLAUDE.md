@@ -3,6 +3,7 @@
 - Đọc file `CLAUDE.md` trong từng thư mục dự án (nếu có)
 - Board hiện tại có thể sử dụng là `Nucleo STM32F446RET`
 - Các yêu cầu nếu thử nghiệm không thành công quá 3 lần thì ngưng lại và đề xuất hướng giải quyết(unit design solution), hướng tiếp cận thiết kế(architecture design solution) với người dùng
+- Link github: [stm32_bootloader](https://github.com/kori-thespirit/stm32_bootloader)
 
 ## Build dự án
 Sử dụng script `cmake_build_utility.sh` để build chương trình
