@@ -1,0 +1,14 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -68,5 +68,11 @@
+     # Add user defined libraries
+ )
+ 
++# PoCs (off by default): cmake ... -DPOC_ENABLED=ON -DPOC_<NAME>=ON
++option(POC_ENABLED "Build the PoC firmware in test/poc" OFF)
++if(POC_ENABLED)
++    add_subdirectory(test/poc)
++endif()
++
+ # The OPTIONAL ensures the build doesn’t break if the file is missing.
+ include(project_customize_config.cmake OPTIONAL)
