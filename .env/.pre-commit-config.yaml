@@ -1,0 +1,27 @@
+# See https://pre-commit.com for more information
+# See https://pre-commit.com/hooks.html for more hooks
+default_install_hook_types: [pre-commit, prepare-commit-msg, commit-msg]
+default_stages: [pre-commit]
+
+repos:
+-   repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v3.2.0
+    hooks:
+    -   id: trailing-whitespace
+    -   id: end-of-file-fixer
+    -   id: check-yaml
+    -   id: check-added-large-files
+
+-   repo: local
+    hooks:
+    -   id: check-commit-convention
+        name: check commit convention
+        entry: .env/scripts/check_commit_convention.sh
+        language: script
+        fail_fast: true
+        stages: [commit-msg]
+    -   id: prepend-ticket-jira
+        name: prepend ticket Jira to commit msg
+        language: script
+        entry: .env/scripts/prepend_ticket_jira.sh
+        stages: [commit-msg]
