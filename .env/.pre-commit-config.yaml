@@ -16,12 +16,12 @@ repos:
     hooks:
     -   id: check-commit-convention
         name: check commit convention
-        entry: scripts/check_commit_convention.sh
+        entry: .env/scripts/check_commit_convention.sh
         language: script
         fail_fast: true
         stages: [commit-msg]
     -   id: prepend-ticket-jira
         name: prepend ticket Jira to commit msg
         language: script
-        entry: scripts/prepend_ticket_jira.sh
+        entry: .env/scripts/prepend_ticket_jira.sh
         stages: [commit-msg]
