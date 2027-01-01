@@ -18,9 +18,13 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "stm32f4xx_hal_def.h"
+#include "stm32f4xx_hal_uart.h"
+#include <stdint.h>
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include <string.h>
 
 /* USER CODE END Includes */
 
@@ -43,7 +47,9 @@
 UART_HandleTypeDef huart1;
 
 /* USER CODE BEGIN PV */
-
+static volatile uint8_t int_rx_buf[10] = {0};
+static volatile uint8_t int_tx_buf[10] = {0};
+static volatile uint8_t uart_irq = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -56,7 +62,21 @@ static void MX_USART1_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    static uint8_t rx_count = 0;
+    uart_irq = 1;
+    uint8_t ch = int_rx_buf[rx_count];
+    rx_count++;
 
+    /* Flush on newline or when the buffer is full */
+    if (ch == '\n' || rx_count == sizeof(int_rx_buf)) {
+        memcpy((void *)int_tx_buf, (const void *)int_rx_buf, rx_count);
+        (void)HAL_UART_Transmit_IT(huart, (const uint8_t*)int_tx_buf, rx_count);
+        rx_count = 0;
+    }
+    (void)HAL_UART_Receive_IT(huart, (uint8_t*)(int_rx_buf + rx_count), 1);
+}
 /* USER CODE END 0 */
 
 /**
@@ -67,6 +87,7 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
+    const char *message = "Bootloader\r\n";
 
   /* USER CODE END 1 */
 
@@ -90,7 +111,8 @@ int main(void)
   MX_GPIO_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-
+  HAL_UART_Transmit(&huart1, (const uint8_t*)message, strlen(message), HAL_MAX_DELAY);
+  (void)HAL_UART_Receive_IT(&huart1, (uint8_t*)int_rx_buf, 1);
   /* USER CODE END 2 */
 
   /* Infinite loop */
